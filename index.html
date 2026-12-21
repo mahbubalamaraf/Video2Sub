@@ -4,33 +4,48 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>সাবটাইটেল এক্সট্রাক্টর</title>
-<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Code:wght@600&family=Hind+Siliguri:wght@600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:#e9edf5;--card:#fff;--ink:#141b33;--sub:#56607d;--line:#cfd6e6;--blue:#2f48c7;--on:#fff}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1428;--card:#1a2140;--ink:#eef0fa;--sub:#a3abc9;--line:#313a63;--blue:#93a5ff;--on:#0f1428}}
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:34rem;padding:1rem;background:var(--bg);color:var(--ink);font-family:"Hind Siliguri","Noto Sans Bengali",system-ui,sans-serif;line-height:1.6}
-.screen{aspect-ratio:16/9;border-radius:18px;background:linear-gradient(160deg,#27315f,#090c18);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:1.1rem;text-align:center}
-h1{margin:0;font-size:1.35rem;color:#ffe14d;text-shadow:0 2px 3px #000}
-.bar{width:100%;height:4px;margin-top:1rem;border-radius:4px;background:linear-gradient(90deg,#ffe14d 35%,#fff3 35%)}
+body{margin:0 auto;max-width:34rem;padding:1rem;background:var(--bg);color:var(--ink);font-family:"Google Sans Code","Hind Siliguri","Noto Sans Bengali",system-ui,sans-serif;line-height:1.6}
+h1{margin:0 0 1.25rem;font-size:1.05rem;font-weight:600;text-align:left}
 p{color:var(--sub);text-align:center}
-label{display:block;border:2px dashed var(--blue);border-radius:16px;background:var(--card);color:var(--blue);font-weight:700;font-size:1.15rem;text-align:center;padding:1.4rem;cursor:pointer}
+label{display:block;border:2px dashed var(--blue);border-radius:16px;background:var(--card);color:var(--blue);font-weight:600;font-size:1.15rem;text-align:center;padding:1.4rem;cursor:pointer}
 label:focus-within{outline:3px solid var(--blue);outline-offset:2px}
 input{position:absolute;opacity:0;width:1px;height:1px}
 label:has(input:disabled){opacity:.5}
-.t{background:var(--card);border-radius:16px;padding:1rem;margin-top:1rem;font-weight:700;overflow-wrap:anywhere}
+.t{background:var(--card);border-radius:16px;padding:1rem;margin-top:1rem;font-weight:600;overflow-wrap:anywhere}
 a,button{display:inline-block;font:inherit;font-weight:600;border:1.5px solid var(--blue);border-radius:999px;background:transparent;color:var(--blue);padding:.3rem .75rem;font-size:.85rem;text-decoration:none;cursor:pointer}
 a{background:var(--blue);color:var(--on);margin-top:.6rem}
-textarea{font:400 .95rem/1.5 "Hind Siliguri",sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:.6rem}
-.by{text-align:right;font-weight:600;font-size:.9rem;margin-bottom:.5rem}
+textarea{font:600 .95rem/1.5 "Google Sans Code","Hind Siliguri",sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:.6rem}
+.by{text-align:left;font-size:.7rem;color:var(--sub);margin-bottom:.4rem}
+body,h1,label,a,button,textarea{font-weight:600}
+#bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:1rem}
+#bar[hidden]{display:none}
+#bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(110deg,var(--blue) 40%,#7fd4ff 50%,var(--blue) 60%) 0 0/200% 100%;transition:width .35s ease;animation:flow 1.2s linear infinite}
+#bar.wait i{width:35%!important;animation:flow 1.2s linear infinite,slide 1.3s ease-in-out infinite}
+@keyframes flow{to{background-position:-200% 0}}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+dialog{border:0;border-radius:24px;padding:1.5rem;width:min(20rem,calc(100% - 2rem));background:var(--card);color:var(--ink);text-align:center;box-shadow:0 20px 50px #0006}
+dialog::backdrop{background:#0009;backdrop-filter:blur(4px)}
+dialog[open]{animation:pop .25s ease-out}
+@keyframes pop{from{opacity:0;transform:scale(.9)}}
+dialog b{display:block;font-size:1.05rem}
+dialog p{font-size:.8rem;overflow-wrap:anywhere}
+#ic{width:3.5rem;height:3.5rem;line-height:3.5rem;margin:0 auto .8rem;border-radius:50%;background:var(--blue);color:var(--on);font-size:1.7rem}
+dialog button{width:100%;padding:.65rem;background:var(--blue);color:var(--on)}
 </style>
 </head>
 <body>
 <div class="by">Made with Robin❤️</div>
-<div class="screen"><h1>ভিডিও থেকে সাবটাইটেল বের করুন</h1><div class="bar"></div></div>
-<p>MKV, WebM বা MP4 ফাইল বাছুন। ফাইলটি আপনার ফোনেই থাকবে, কোথাও আপলোড হবে না।</p>
-<label>ভিডিও সিলেক্ট করুন<input type="file" id="f" accept="video/*,.mkv,.mp4,.webm,.m4v,.mov"></label>
-<p id="s" role="status"></p>
+<h1>Subtitle Extractor</h1>
+<p lang="en">Choose an MKV, WebM or MP4 file. It stays on your phone and is never uploaded.</p>
+<label lang="en">Select Video<input type="file" id="f" accept="video/*,.mkv,.mp4,.webm,.m4v,.mov"></label>
+<div id="bar" hidden><i></i></div>
+<p id="s" role="status" lang="en"></p>
+<dialog id="dlg"><div id="ic"></div><b id="dt"></b><p id="dm"></p><form method="dialog"><button>OK</button></form></dialog>
 <div id="out"></div>
 <script>
 const $=id=>document.getElementById(id), dec=new TextDecoder();
@@ -43,7 +58,8 @@ async function read(p,n){
 }
 const num=a=>a.reduce((v,b)=>v*256+b,0);
 const str=a=>dec.decode(a).replace(/\0+$/,'');
-const progress=p=>$('s').textContent='পড়া হচ্ছে… '+Math.floor(p/file.size*100)+'%';
+const popup=(ok,title,msg)=>{$('ic').textContent=ok?'✓':'!';$('dt').textContent=title;$('dm').textContent=msg;$('dlg').showModal()};
+const progress=p=>{const n=Math.floor(p/file.size*100);$('bar').classList.remove('wait');$('bar').firstElementChild.style.width=n+'%';$('s').textContent='Reading video… '+n+'%'};
 
 /* ---------- MKV / WebM ---------- */
 function vint(a,i,keep){
@@ -217,6 +233,7 @@ $('f').onchange=async e=>{
   file=e.target.files[0]; if(!file)return;
   buf=new Uint8Array(0); at=0; e.target.disabled=true;
   urls.forEach(URL.revokeObjectURL); urls=[]; $('out').textContent='';
+  $('bar').hidden=false; $('bar').classList.add('wait'); $('bar').firstElementChild.style.width='0'; $('s').textContent='Reading video…';
   try{
     const sig=num(await read(0,4));
     const tracks=await(sig===0x1A45DFA3?mkv():mp4());
@@ -261,6 +278,7 @@ $('f').onchange=async e=>{
   }catch(err){
     $('s').textContent='ফাইলটি পড়া যায়নি। একটি MKV, WebM বা MP4 ফাইল দিয়ে আবার চেষ্টা করুন।';
   }
+  $('bar').hidden=true;
   e.target.disabled=false; e.target.value='';
 };
 /* inside the APK: save with Capacitor Filesystem */
@@ -268,7 +286,7 @@ document.addEventListener('click',async e=>{
   const a=e.target.closest('a[download]'), fs=window.Capacitor?.Plugins?.Filesystem;
   if(!a)return;
   if(!fs){
-    if(window.Capacitor?.isNativePlatform?.()){e.preventDefault();alert('সেভ প্লাগইন নেই। নতুন apk.yml দিয়ে আবার বিল্ড করুন।')}
+    if(window.Capacitor?.isNativePlatform?.()){e.preventDefault();popup(false,'Cannot save','Save plugin is missing. Rebuild the app with the new apk.yml.')}
     return;
   }
   e.preventDefault();
@@ -279,12 +297,12 @@ document.addEventListener('click',async e=>{
     const save=name=>fs.writeFile({path:'V2S/'+name,data,directory:'DOCUMENTS',recursive:true});
     let name=a.download;
     try{await save(name)}catch{name=Date.now()+'-'+name;await save(name)}
-    $('s').textContent='সেভ হয়েছে: Documents/V2S/'+name;
-    a.textContent='সেভ হয়েছে ✓';
-    alert('সেভ হয়েছে: Documents/V2S/'+name);
+    $('s').textContent='Saved to Documents/V2S/'+name;
+    a.textContent='Saved ✓';
+    popup(true,'Subtitle saved','Documents/V2S/'+name);
   }catch(err){
-    $('s').textContent=a.textContent='সেভ হয়নি: '+err.message;
-    alert(a.textContent);
+    $('s').textContent=a.textContent='Save failed: '+err.message;
+    popup(false,'Save failed',err.message);
   }
 });
 </script>
