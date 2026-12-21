@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>সাবটাইটেল এক্সট্রাক্টর</title>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#e9edf5;--card:#fff;--ink:#141b33;--sub:#56607d;--line:#cfd6e6;--blue:#2f48c7;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1428;--card:#1a2140;--ink:#eef0fa;--sub:#a3abc9;--line:#313a63;--blue:#93a5ff;--on:#0f1428}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:34rem;padding:1rem;background:var(--bg);color:var(--ink);font-family:"Hind Siliguri","Noto Sans Bengali",system-ui,sans-serif;line-height:1.6}
+.screen{aspect-ratio:16/9;border-radius:18px;background:linear-gradient(160deg,#27315f,#090c18);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:1.1rem;text-align:center}
+h1{margin:0;font-size:1.35rem;color:#ffe14d;text-shadow:0 2px 3px #000}
+.bar{width:100%;height:4px;margin-top:1rem;border-radius:4px;background:linear-gradient(90deg,#ffe14d 35%,#fff3 35%)}
+p{color:var(--sub);text-align:center}
+label{display:block;border:2px dashed var(--blue);border-radius:16px;background:var(--card);color:var(--blue);font-weight:700;font-size:1.15rem;text-align:center;padding:1.4rem;cursor:pointer}
+label:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+input{position:absolute;opacity:0;width:1px;height:1px}
+label:has(input:disabled){opacity:.5}
+.t{background:var(--card);border-radius:16px;padding:1rem;margin-top:1rem;font-weight:700;overflow-wrap:anywhere}
+a,button{display:inline-block;font:inherit;font-weight:600;border:1.5px solid var(--blue);border-radius:999px;background:transparent;color:var(--blue);padding:.55rem 1.1rem;text-decoration:none;cursor:pointer}
+a{background:var(--blue);color:var(--on);margin-top:.6rem}
+textarea{font:400 .95rem/1.5 "Hind Siliguri",sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:.6rem}
+.by{text-align:right;font-weight:600;font-size:.9rem;margin-bottom:.5rem}
+</style>
+</head>
+<body>
+<div class="by">Made with Robin❤️</div>
+<div class="screen"><h1>ভিডিও থেকে সাবটাইটেল বের করুন</h1><div class="bar"></div></div>
+<p>MKV, WebM বা MP4 ফাইল বাছুন। ফাইলটি আপনার ফোনেই থাকবে, কোথাও আপলোড হবে না।</p>
+<label>ভিডিও সিলেক্ট করুন<input type="file" id="f" accept="video/*,.mkv,.mp4,.webm,.m4v,.mov"></label>
+<p id="s" role="status"></p>
+<div id="out"></div>
+<script>
+const $=id=>document.getElementById(id), dec=new TextDecoder();
+let file, buf=new Uint8Array(0), at=0;
+async function read(p,n){
+  if(p<at||p+n>at+buf.length){
+    at=p; buf=new Uint8Array(await file.slice(p,p+Math.max(n,1<<20)).arrayBuffer());
+  }
+  return buf.subarray(p-at,p-at+n);
+}
+const num=a=>a.reduce((v,b)=>v*256+b,0);
+const str=a=>dec.decode(a).replace(/\0+$/,'');
+const progress=p=>$('s').textContent='পড়া হচ্ছে… '+Math.floor(p/file.size*100)+'%';
+
+/* ---------- MKV / WebM ---------- */
+function vint(a,i,keep){
+  let first=a[i], len=1, mask=128;
+  while(len<=8&&!(first&mask)){len++;mask>>=1}
+  let v=keep?first:first&(mask-1), unknown=!keep&&v===mask-1;
+  for(let k=1;k<len;k++){v=v*256+a[i+k];if(a[i+k]!==255)unknown=false}
+  return {v:unknown?-1:v,len};
+}
+function* kids(a){
+  for(let i=0;i<a.length;){
+    const id=vint(a,i,true), sz=vint(a,i+id.len), s=i+id.len+sz.len;
+    if(id.len>8||sz.v<0)return;
+    yield [id.v,a.subarray(s,s+sz.v)];
+    i=s+sz.v;
+  }
+}
+async function inflate(d){
+  const st=new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate'));
+  return new Uint8Array(await new Response(st).arrayBuffer());
+}
+async function mkv(){
+  const tracks={}; let scale=1e6, cluster=0, pos=0, last=0;
+  async function block(a,dur){
+    const tn=vint(a,0), t=tracks[tn.v]; if(!t)return;
+    const i=tn.len, rel=(a[i]<<8|a[i+1])<<16>>16;
+    let d=a.slice(i+3);
+    if(t.algo===0)d=await inflate(d);
+    else if(t.algo===3){const x=new Uint8Array(t.strip.length+d.length);x.set(t.strip);x.set(d,t.strip.length);d=x}
+    const start=(cluster+rel)*scale/1e6;
+    t.cues.push({start,end:dur==null?null:start+dur*scale/1e6,d});
+  }
+  while(pos+2<file.size){
+    const h=await read(pos,16), id=vint(h,0,true), sz=vint(h,id.len), s=pos+id.len+sz.len;
+    if(id.len>8)break;
+    if(id.v===0x18538067||id.v===0x1F43B675){pos=s;continue}
+    if(sz.v<0)break;
+    if([0x1549A966,0x1654AE6B,0xE7,0xA3,0xA0].includes(id.v)){
+      const a=await read(s,sz.v);
+      if(id.v===0x1549A966){for(const [k,v] of kids(a))if(k===0x2AD7B1)scale=num(v)}
+      else if(id.v===0xE7)cluster=num(a);
+      else if(id.v===0xA3)await block(a);
+      else if(id.v===0xA0){
+        let b,dur;
+        for(const [k,v] of kids(a)){if(k===0xA1)b=v;if(k===0x9B)dur=num(v)}
+        if(b)await block(b.slice(),dur);
+      }else for(const [k,e] of kids(a.slice())){
+        if(k!==0xAE)continue;
+        const t={lang:'eng',cues:[]}; let n,type;
+        for(const [c,v] of kids(e)){
+          if(c===0xD7)n=num(v); if(c===0x83)type=num(v);
+          if(c===0x86)t.codec=str(v); if(c===0x22B59C)t.lang=str(v);
+          if(c===0x536E)t.name=str(v); if(c===0x63A2)t.head=str(v);
+          if(c===0x6D80)for(const [,enc] of kids(v))for(const [x,comp] of kids(enc))if(x===0x5034){
+            t.algo=0;
+            for(const [y,z] of kids(comp)){if(y===0x4254)t.algo=num(z);if(y===0x4255)t.strip=z}
+          }
+        }
+        if(type===17)tracks[n]=t;
+      }
+      if(!Object.keys(tracks).length&&id.v===0x1654AE6B)break;
+    }
+    pos=s+sz.v;
+    if(pos-last>2e7){last=pos;progress(pos)}
+  }
+  return Object.values(tracks);
+}
+
+/* ---------- MP4 / MOV ---------- */
+function* boxes(a){
+  for(let i=0;i+8<=a.length;){
+    let n=num(a.subarray(i,i+4)), h=8;
+    if(n===1){n=num(a.subarray(i+8,i+16));h=16}
+    if(!n)n=a.length-i;
+    if(n<h)return;
+    yield [str(a.subarray(i+4,i+8)),a.subarray(i+h,i+n)];
+    i+=n;
+  }
+}
+const find=(a,...path)=>{for(const p of path){let r;if(a)for(const [k,v] of boxes(a))if(k===p){r=v;break}a=r}return a};
+async function mp4(){
+  let moov;
+  for(let p=0;p+8<=file.size;){
+    const h=await read(p,16); let n=num(h.subarray(0,4)), head=8;
+    if(n===1){n=num(h.subarray(8,16));head=16}
+    if(!n)n=file.size-p;
+    if(str(h.subarray(4,8))==='moov'){moov=(await read(p+head,n-head)).slice();break}
+    if(n<head)break;
+    p+=n;
+  }
+  if(!moov)throw Error('bad');
+  const tracks=[];
+  for(const [k,trak] of boxes(moov)){
+    if(k!=='trak')continue;
+    const md=find(trak,'mdia'), type=str(find(md,'hdlr').subarray(8,12));
+    if(!['sbtl','text','subt'].includes(type))continue;
+    const st=find(md,'minf','stbl'), codec=str(find(st,'stsd').subarray(12,16));
+    if(!['tx3g','text','wvtt'].includes(codec))continue;
+    const mh=find(md,'mdhd'), v1=mh[0]===1;
+    const u=(a,i)=>num(a.subarray(i,i+4));
+    const ts=u(mh,v1?20:12), l=num(mh.subarray(v1?32:20,v1?34:22));
+    const t={codec,lang:String.fromCharCode(...[10,5,0].map(s=>(l>>s&31)+96)),cues:[]};
+    const stsz=find(st,'stsz'), stsc=find(st,'stsc'), stts=find(st,'stts');
+    const co=find(st,'stco'), co64=find(st,'co64');
+    const offs=Array.from({length:u(co||co64,4)},(_,i)=>co?u(co,8+i*4):num(co64.subarray(8+i*8,16+i*8)));
+    const times=[]; let time=0;
+    for(let i=0;i<u(stts,4);i++)for(let j=0;j<u(stts,8+i*8);j++){
+      const d=u(stts,12+i*8); times.push([time,time+=d]);
+    }
+    let n=0, e=0;
+    for(let c=0;c<offs.length;c++){
+      while(e+1<u(stsc,4)&&c+1>=u(stsc,8+(e+1)*12))e++;
+      let off=offs[c];
+      for(let j=0;j<u(stsc,12+e*12)&&n<u(stsz,8);j++,n++){
+        const size=u(stsz,4)||u(stsz,12+n*4), d=(await read(off,size)).slice(); off+=size;
+        let text='';
+        if(codec==='wvtt'){
+          for(const [b,v] of boxes(d))if(b==='vttc'){const p=find(v,'payl');if(p)text+=str(p)+'\n'}
+        }else{
+          const len=d[0]<<8|d[1], body=d.subarray(2,2+len);
+          text=new TextDecoder(body[0]===254&&body[1]===255?'utf-16be':'utf-8').decode(body);
+        }
+        if(text.trim())t.cues.push({start:times[n][0]/ts*1000,end:times[n][1]/ts*1000,d:new TextEncoder().encode(text)});
+      }
+    }
+    tracks.push(t);
+  }
+  return tracks;
+}
+
+/* ---------- output ---------- */
+function stamp(ms,sep){
+  ms=Math.max(0,Math.round(ms));
+  const p=(v,n=2)=>String(v).padStart(n,'0');
+  return `${p(ms/36e5|0)}:${p((ms/6e4|0)%60)}:${p((ms/1000|0)%60)}${sep}${p(ms%1000,3)}`;
+}
+const assTime=ms=>stamp(ms,'.').slice(1,-1);
+function build(t){
+  const c=t.cues.sort((a,b)=>a.start-b.start);
+  c.forEach((q,i)=>{if(q.end==null)q.end=Math.min(c[i+1]?.start??q.start+4000,q.start+8000)});
+  if(t.codec==='S_HDMV/PGS'){
+    const parts=[];
+    for(const q of c)for(let i=0;i+3<=q.d.length;){
+      const n=3+(q.d[i+1]<<8|q.d[i+2]), h=new DataView(new ArrayBuffer(10));
+      h.setUint16(0,0x5047); h.setUint32(2,Math.round(q.start*90));
+      parts.push(h.buffer,q.d.subarray(i,i+n)); i+=n;
+    }
+    return ['sup',parts];
+  }
+  if(/ASS|SSA/.test(t.codec)){
+    let head=(t.head||'').trim();
+    if(!head.includes('[Events]'))head+='\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text';
+    const lines=c.map(q=>{
+      const f=str(q.d).split(',');
+      return `Dialogue: ${f[1]},${assTime(q.start)},${assTime(q.end)},${f.slice(2).join(',')}`;
+    });
+    return [t.codec.includes('ASS')?'ass':'ssa',[head+'\n'+lines.join('\n')+'\n']];
+  }
+  if(/VOBSUB|DVBSUB/.test(t.codec))return null;
+  const vtt=/WEBVTT|wvtt/i.test(t.codec), sep=vtt?'.':',';
+  const body=c.map((q,i)=>`${i+1}\n${stamp(q.start,sep)} --> ${stamp(q.end,sep)}\n${str(q.d).trim()}\n`).join('\n');
+  return [vtt?'vtt':'srt',[(vtt?'WEBVTT\n\n':'')+body]];
+}
+let urls=[];
+$('f').onchange=async e=>{
+  file=e.target.files[0]; if(!file)return;
+  buf=new Uint8Array(0); at=0; e.target.disabled=true;
+  urls.forEach(URL.revokeObjectURL); urls=[]; $('out').textContent='';
+  try{
+    const sig=num(await read(0,4));
+    const tracks=await(sig===0x1A45DFA3?mkv():mp4());
+    let found=0;
+    tracks.forEach((t,i)=>{
+      const card=document.createElement('div'); card.className='t';
+      card.textContent=`ট্র্যাক ${i+1}: ${t.lang} ${t.name||''} (${t.cues.length}টি লাইন)`;
+      const r=t.cues.length&&build(t);
+      if(r){
+        const a=document.createElement('a'), url=URL.createObjectURL(new Blob(r[1]));
+        urls.push(url); a.href=url;
+        a.download=file.name.replace(/\.[^.]+$/,'')+`.${t.lang}.${i+1}.${r[0]}`;
+        a.textContent=r[0].toUpperCase()+' ডাউনলোড করুন';
+        card.append(document.createElement('br'),a); found++;
+        if(r[0]!=='sup'){
+          const box=document.createElement('textarea'), btn=document.createElement('button');
+          box.value=r[1][0]; box.readOnly=true; box.rows=6;
+          box.style.cssText='display:block;width:100%;margin-top:.6rem';
+          btn.textContent='লেখা কপি করুন'; btn.style.cssText='padding:.6rem 1rem;margin-top:.4rem';
+          btn.onclick=()=>{box.select();btn.textContent=document.execCommand('copy')?'কপি হয়েছে':'লেখাটি চেপে ধরে কপি করুন'};
+          card.append(box,btn);
+          const f=new File(r[1],a.download+'.txt',{type:'text/plain'});
+          if(navigator.canShare?.({files:[f]})){
+            const sh=document.createElement('button');
+            sh.textContent='শেয়ার করে সেভ করুন'; sh.style.cssText=btn.style.cssText+';margin-left:.4rem';
+            sh.onclick=()=>navigator.share({files:[f]}).catch(err=>{
+              if(err.name!=='AbortError')sh.textContent='শেয়ার হয়নি, কপি বাটন ব্যবহার করুন';
+            });
+            card.append(sh);
+          }
+        }
+      }else card.append(' — এই ট্র্যাক বের করা যাচ্ছে না।');
+      $('out').append(card);
+    });
+    $('s').textContent=found?found+'টি সাবটাইটেল তৈরি হয়েছে।':'ডাউনলোড করার মতো কোনো সাবটাইটেল পাওয়া যায়নি। লেখা যদি ভিডিওর ছবির অংশ হয় (hardsub), তাহলে এভাবে বের করা যায় না।';
+  }catch(err){
+    $('s').textContent='ফাইলটি পড়া যায়নি। একটি MKV, WebM বা MP4 ফাইল দিয়ে আবার চেষ্টা করুন।';
+  }
+  e.target.disabled=false; e.target.value='';
+};
+</script>
+</body>
+</html>
