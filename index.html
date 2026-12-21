@@ -19,7 +19,7 @@ label:focus-within{outline:3px solid var(--blue);outline-offset:2px}
 input{position:absolute;opacity:0;width:1px;height:1px}
 label:has(input:disabled){opacity:.5}
 .t{background:var(--card);border-radius:16px;padding:1rem;margin-top:1rem;font-weight:700;overflow-wrap:anywhere}
-a,button{display:inline-block;font:inherit;font-weight:600;border:1.5px solid var(--blue);border-radius:999px;background:transparent;color:var(--blue);padding:.55rem 1.1rem;text-decoration:none;cursor:pointer}
+a,button{display:inline-block;font:inherit;font-weight:600;border:1.5px solid var(--blue);border-radius:999px;background:transparent;color:var(--blue);padding:.3rem .75rem;font-size:.85rem;text-decoration:none;cursor:pointer}
 a{background:var(--blue);color:var(--on);margin-top:.6rem}
 textarea{font:400 .95rem/1.5 "Hind Siliguri",sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:.6rem}
 .by{text-align:right;font-weight:600;font-size:.9rem;margin-bottom:.5rem}
@@ -180,7 +180,6 @@ function stamp(ms,sep){
   const p=(v,n=2)=>String(v).padStart(n,'0');
   return `${p(ms/36e5|0)}:${p((ms/6e4|0)%60)}:${p((ms/1000|0)%60)}${sep}${p(ms%1000,3)}`;
 }
-const assTime=ms=>stamp(ms,'.').slice(1,-1);
 function build(t){
   const c=t.cues.sort((a,b)=>a.start-b.start);
   c.forEach((q,i)=>{if(q.end==null)q.end=Math.min(c[i+1]?.start??q.start+4000,q.start+8000)});
@@ -194,13 +193,19 @@ function build(t){
     return ['sup',parts];
   }
   if(/ASS|SSA/.test(t.codec)){
-    let head=(t.head||'').trim();
-    if(!head.includes('[Events]'))head+='\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text';
-    const lines=c.map(q=>{
-      const f=str(q.d).split(',');
-      return `Dialogue: ${f[1]},${assTime(q.start)},${assTime(q.end)},${f.slice(2).join(',')}`;
-    });
-    return [t.codec.includes('ASS')?'ass':'ssa',[head+'\n'+lines.join('\n')+'\n']];
+    if(t.keep){
+      let head=(t.head||'').trim();
+      if(!head.includes('[Events]'))head+='\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text';
+      const at=ms=>stamp(ms,'.').slice(1,-1);
+      const lines=c.map(q=>{const f=str(q.d).split(',');return `Dialogue: ${f[1]},${at(q.start)},${at(q.end)},${f.slice(2).join(',')}`});
+      return [t.codec.includes('ASS')?'ass':'ssa',[head+'\n'+lines.join('\n')+'\n']];
+    }
+    const plain=c.map(q=>{
+      const raw=str(q.d).split(',').slice(8).join(',');
+      const text=/\\p[1-9]/.test(raw)?'':raw.replace(/\{[^}]*\}/g,'').replace(/\\[Nn]/g,'\n').replace(/\\h/g,' ').replace(/\n\s*\n/g,'\n').trim();
+      return {start:q.start,end:q.end,d:new TextEncoder().encode(text)};
+    }).filter(q=>q.d.length);
+    return build({codec:'S_TEXT/UTF8',cues:plain});
   }
   if(/VOBSUB|DVBSUB/.test(t.codec))return null;
   const vtt=/WEBVTT|wvtt/i.test(t.codec), sep=vtt?'.':',';
@@ -224,13 +229,19 @@ $('f').onchange=async e=>{
         const a=document.createElement('a'), url=URL.createObjectURL(new Blob(r[1]));
         urls.push(url); a.href=url;
         a.download=file.name.replace(/\.[^.]+$/,'')+`.${t.lang}.${i+1}.${r[0]}`;
-        a.textContent=r[0].toUpperCase()+' ডাউনলোড করুন';
+        a.textContent=r[0].toUpperCase()+' ডাউনলোড';
         card.append(document.createElement('br'),a); found++;
+        if(/ASS|SSA/.test(t.codec)){
+          const [ext,data]=build({...t,keep:true}), b=document.createElement('a'), u=URL.createObjectURL(new Blob(data));
+          urls.push(u); b.href=u; b.download=a.download.replace(/srt$/,ext);
+          b.textContent=ext.toUpperCase()+' ডাউনলোড'; b.style.marginLeft='.4rem';
+          card.append(b);
+        }
         if(r[0]!=='sup'){
           const box=document.createElement('textarea'), btn=document.createElement('button');
           box.value=r[1][0]; box.readOnly=true; box.rows=6;
           box.style.cssText='display:block;width:100%;margin-top:.6rem';
-          btn.textContent='লেখা কপি করুন'; btn.style.cssText='padding:.6rem 1rem;margin-top:.4rem';
+          btn.textContent='লেখা কপি করুন'; btn.style.cssText='margin-top:.4rem';
           btn.onclick=()=>{box.select();btn.textContent=document.execCommand('copy')?'কপি হয়েছে':'লেখাটি চেপে ধরে কপি করুন'};
           card.append(box,btn);
           const f=new File(r[1],a.download+'.txt',{type:'text/plain'});
