@@ -263,6 +263,30 @@ $('f').onchange=async e=>{
   }
   e.target.disabled=false; e.target.value='';
 };
+/* inside the APK: save with Capacitor Filesystem */
+document.addEventListener('click',async e=>{
+  const a=e.target.closest('a[download]'), fs=window.Capacitor?.Plugins?.Filesystem;
+  if(!a)return;
+  if(!fs){
+    if(window.Capacitor?.isNativePlatform?.()){e.preventDefault();alert('সেভ প্লাগইন নেই। নতুন apk.yml দিয়ে আবার বিল্ড করুন।')}
+    return;
+  }
+  e.preventDefault();
+  try{
+    const blob=await(await fetch(a.href)).blob();
+    const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(blob)});
+    await fs.requestPermissions().catch(()=>{});
+    const save=name=>fs.writeFile({path:'V2S/'+name,data,directory:'DOCUMENTS',recursive:true});
+    let name=a.download;
+    try{await save(name)}catch{name=Date.now()+'-'+name;await save(name)}
+    $('s').textContent='সেভ হয়েছে: Documents/V2S/'+name;
+    a.textContent='সেভ হয়েছে ✓';
+    alert('সেভ হয়েছে: Documents/V2S/'+name);
+  }catch(err){
+    $('s').textContent=a.textContent='সেভ হয়নি: '+err.message;
+    alert(a.textContent);
+  }
+});
 </script>
 </body>
 </html>
