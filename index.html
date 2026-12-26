@@ -286,7 +286,7 @@ $('f').onchange=async e=>{
       if(r){
         const a=document.createElement('a'), url=URL.createObjectURL(new Blob(r[1]));
         urls.push(url); a.href=url;
-        a.download=file.name.replace(/\.[^.]+$/,'')+`.${t.lang}.${i+1}.${r[0]}`;
+        a.download=file.name.replace(/\.[^.]+$/,'')+(found?`.${t.lang}.${found+1}`:'')+`.${r[0]}`;
         a.textContent=r[0].toUpperCase()+' ডাউনলোড';
         card.append(document.createElement('br'),a); found++;
         if(/ASS|SSA/.test(t.codec)){
@@ -359,7 +359,7 @@ document.addEventListener('click',async e=>{
     await fs.requestPermissions().catch(()=>{});
     const save=name=>fs.writeFile({path:'V2S/'+name,data,directory:'DOCUMENTS',recursive:true});
     let name=a.download;
-    try{await save(name)}catch{name=Date.now()+'-'+name;await save(name)}
+    try{await save(name)}catch{name=name.replace(/(\.[^.]+)$/,` (${Date.now()%10000})$1`);await save(name)}
     $('s').textContent='Saved to Documents/V2S/'+name;
     a.textContent='Saved ✓';
     popup(true,'Subtitle saved','Documents/V2S/'+name);
