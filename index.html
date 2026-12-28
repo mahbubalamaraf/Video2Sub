@@ -4,19 +4,21 @@
 <meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
 <style>html{background:#eaf2f1}@media(prefers-color-scheme:dark){html{background:#0c1614}}</style>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>সাবটাইটেল এক্সট্রাক্টর</title>
 <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Code:wght@600&family=Hind+Siliguri:wght@600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{color-scheme:light dark;--bg:#eaf2f1;--card:#fff;--ink:#10231f;--sub:#4f6660;--line:#cddedb;--blue:#0f766e;--on:#fff}
 @media(prefers-color-scheme:dark){:root{--bg:#0c1614;--card:#14231f;--ink:#eaf5f2;--sub:#9db8b1;--line:#27413b;--blue:#4fd1b5;--on:#0c1614}}
 *{box-sizing:border-box}
+html,body{overflow-x:hidden;overflow-wrap:anywhere}
+input:not([type=file]){background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px!important}
 body{margin:0 auto;max-width:34rem;padding:1rem;background:var(--bg);color:var(--ink);font-family:"Google Sans Code","Hind Siliguri","Noto Sans Bengali",system-ui,sans-serif;line-height:1.6}
 h1{margin:0 0 .6rem;font-size:1.05rem;font-weight:600;text-align:left}
 p{color:var(--sub);text-align:center}
 label{display:block;border:2px dashed var(--blue);border-radius:16px;background:var(--card);color:var(--blue);font-weight:600;font-size:.95rem;text-align:center;padding:.65rem;cursor:pointer}
 label:focus-within{outline:3px solid var(--blue);outline-offset:2px}
-input{position:absolute;opacity:0;width:1px;height:1px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 label:has(input:disabled){opacity:.5}
 .t{background:var(--card);border-radius:16px;padding:1rem;margin-top:1rem;font-weight:600;overflow-wrap:anywhere}
 a,button{display:inline-block;font:inherit;font-weight:600;border:1.5px solid var(--blue);border-radius:999px;background:transparent;color:var(--blue);padding:.3rem .75rem;font-size:.85rem;text-decoration:none;cursor:pointer}
@@ -56,9 +58,9 @@ dialog button{width:100%;padding:.65rem;background:var(--blue);color:var(--on)}
 <script>
 const $=id=>document.getElementById(id), dec=new TextDecoder();
 let file, buf=new Uint8Array(0), at=0;
-async function read(p,n){
+async function read(p,n,win=1<<20){
   if(p<at||p+n>at+buf.length){
-    at=p; buf=new Uint8Array(await file.slice(p,p+Math.max(n,1<<20)).arrayBuffer());
+    at=p; buf=new Uint8Array(await file.slice(p,p+Math.max(n,win)).arrayBuffer());
   }
   return buf.subarray(p-at,p-at+n);
 }
@@ -99,19 +101,20 @@ async function mkv(){
     t.cues.push({start,end:dur==null?null:start+dur*scale/1e6,d});
   }
   while(pos+2<file.size){
-    const h=await read(pos,16), id=vint(h,0,true), sz=vint(h,id.len), s=pos+id.len+sz.len;
+    const h=await read(pos,16,1<<23), id=vint(h,0,true), sz=vint(h,id.len), s=pos+id.len+sz.len;
     if(id.len>8)break;
     if(id.v===0x18538067||id.v===0x1F43B675){pos=s;continue}
     if(sz.v<0)break;
     if([0x1549A966,0x1654AE6B,0xE7,0xA3,0xA0].includes(id.v)){
-      const a=await read(s,sz.v);
+      if(id.v===0xA3&&!tracks[vint(await read(s,8,1<<23),0).v]){pos=s+sz.v;if(pos-last>2e7){last=pos;progress(pos)}continue}
+      const a=await read(s,sz.v,1<<23);
       if(id.v===0x1549A966){for(const [k,v] of kids(a))if(k===0x2AD7B1)scale=num(v)}
       else if(id.v===0xE7)cluster=num(a);
       else if(id.v===0xA3)await block(a);
       else if(id.v===0xA0){
         let b,dur;
         for(const [k,v] of kids(a)){if(k===0xA1)b=v;if(k===0x9B)dur=num(v)}
-        if(b)await block(b.slice(),dur);
+        if(b&&tracks[vint(b,0).v])await block(b.slice(),dur);
       }else for(const [k,e] of kids(a.slice())){
         if(k!==0xAE)continue;
         const t={lang:'eng',cues:[]}; let n,type;
@@ -150,7 +153,7 @@ const find=(a,...path)=>{for(const p of path){let r;if(a)for(const [k,v] of boxe
 async function mp4(){
   let moov;
   for(let p=0;p+8<=file.size;){
-    const h=await read(p,16); let n=num(h.subarray(0,4)), head=8;
+    const h=await read(p,16,16); let n=num(h.subarray(0,4)), head=8;
     if(n===1){n=num(h.subarray(8,16));head=16}
     if(!n)n=file.size-p;
     if(str(h.subarray(4,8))==='moov'){moov=(await read(p+head,n-head)).slice();break}
@@ -181,7 +184,7 @@ async function mp4(){
       while(e+1<u(stsc,4)&&c+1>=u(stsc,8+(e+1)*12))e++;
       let off=offs[c];
       for(let j=0;j<u(stsc,12+e*12)&&n<u(stsz,8);j++,n++){
-        const size=u(stsz,4)||u(stsz,12+n*4), d=(await read(off,size)).slice(); off+=size;
+        const size=u(stsz,4)||u(stsz,12+n*4), d=(await read(off,size,4096)).slice(); off+=size;
         let text='';
         if(codec==='wvtt'){
           for(const [b,v] of boxes(d))if(b==='vttc'){const p=find(v,'payl');if(p)text+=str(p)+'\n'}
@@ -286,7 +289,7 @@ $('f').onchange=async e=>{
       if(r){
         const a=document.createElement('a'), url=URL.createObjectURL(new Blob(r[1]));
         urls.push(url); a.href=url;
-        a.download=file.name.replace(/\.[^.]+$/,'')+(found?`.${t.lang}.${found+1}`:'')+`.${r[0]}`;
+        a.download=file.name.replace(/\.[^.]+$/,'')+(found?`.${t.lang}.${found+1}`:'')+(sdh(t).startsWith('SDH ✓')?'.SDH':'')+`.${r[0]}`;
         a.textContent=r[0].toUpperCase()+' ডাউনলোড';
         card.append(document.createElement('br'),a); found++;
         if(/ASS|SSA/.test(t.codec)){
@@ -320,17 +323,25 @@ $('f').onchange=async e=>{
           };
           const row=document.createElement('div'); row.className='row';
           lock.style.cssText=btn.style.cssText='';
-          row.append(lock,btn);
-          card.append(meta,box,row);
-          const f=new File(r[1],a.download+'.txt',{type:'text/plain'});
-          if(navigator.canShare?.({files:[f]})){
-            const sh=document.createElement('button');
-            sh.textContent='শেয়ার';
-            sh.onclick=()=>navigator.share({files:[new File([box.value],f.name,{type:f.type})]}).catch(err=>{
-              if(err.name!=='AbortError')sh.textContent='শেয়ার হয়নি, কপি বাটন ব্যবহার করুন';
-            });
-            row.append(sh);
-          }
+          const find=document.createElement('button'), q=document.createElement('input');
+          find.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="display:block"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';
+          find.ariaLabel='সময়ে যাও'; find.style.flex='0 0 2.5rem';
+          q.hidden=true; q.placeholder='সময়: 12:30 বা 1:05:20'; q.enterKeyHint='go';
+          q.style.cssText='display:block;width:100%;margin-top:.4rem;font-size:.85rem;padding:.4rem';
+          find.onclick=()=>{q.hidden=!q.hidden;if(!q.hidden)q.focus()};
+          q.onchange=q.onkeydown=e=>{
+            if(e.key&&e.key!=='Enter')return;
+            const n=q.value.trim().replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d)).split(/[:.\s]+/).map(Number);
+            if(!q.value.trim()||n.some(isNaN))return;
+            const sec=n.length===1?n[0]*60:n.reduce((v,x)=>v*60+x,0), full=box.value;
+            const cues=[...full.matchAll(/(\d\d):(\d\d):(\d\d)[,.]\d{3} --> (\d\d):(\d\d):(\d\d)/g)];
+            const m=cues.find(c=>c[4]*3600+c[5]*60+ +c[6]>=sec)||cues.at(-1); if(!m)return;
+            box.value=full.slice(0,m.index); const h=box.scrollHeight; box.value=full;
+            q.blur(); box.focus(); box.setSelectionRange(m.index,m.index+m[0].length);
+            box.scrollTop=h>box.clientHeight?h-30:0; box.scrollIntoView({block:'nearest'});
+          };
+          row.append(lock,btn,find);
+          card.append(meta,box,row,q);
         }
         if(!meta.parentNode)card.append(meta);
       }else card.append(' — এই ট্র্যাক বের করা যাচ্ছে না।');
