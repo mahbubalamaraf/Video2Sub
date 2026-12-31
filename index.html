@@ -59,9 +59,13 @@ label{display:flex;align-items:center;justify-content:center;gap:.5rem;width:max
 label:active{transform:scale(.96)}
 .by{width:max-content;font-weight:600;background:linear-gradient(90deg,#0f766e,#10b981,#6ee7b7,#10b981,#0f766e) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 3s linear infinite}
 @keyframes shine{to{background-position:-200% 0}}
+.chips span.red{background:#dc2626;border-color:#dc2626;color:#fff}
+#warn{position:absolute;top:.6rem;left:.8rem;border:0;padding:.3rem;line-height:0;color:#dc2626;background:none}
+#warn[hidden]{display:none}
 </style>
 </head>
 <body>
+<button id="warn" hidden aria-label="সতর্কতা" onclick="popup(false,'সতর্কতা','ফাইলে নষ্ট অংশ আছে, কিছু লাইন বাদ যেতে পারে।')"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3L2 21h20z"/><path d="M12 10v5M12 18h.01"/></svg></button>
 <button id="theme" aria-label="লাইট / ডার্ক"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg></button>
 <div class="by">Made with Robin❤️</div>
 <h1>Subtitle Extractor</h1>
@@ -104,6 +108,17 @@ async function inflate(d){
   const st=new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate'));
   return new Uint8Array(await new Response(st).arrayBuffer());
 }
+/* after damaged data, jump to the next cluster */
+async function nextCluster(p){
+  $('warn').hidden=false;
+  for(;p+4<=file.size;p+=(1<<20)-3){
+    progress(p);
+    const a=await read(p,Math.min(1<<20,file.size-p));
+    for(let i=0;(i=a.indexOf(0x1F,i))>=0&&i+3<a.length;i++)
+      if(a[i+1]===0x43&&a[i+2]===0xB6&&a[i+3]===0x75)return p+i;
+  }
+  return file.size;
+}
 async function mkv(){
   const tracks={}; let scale=1e6, cluster=0, pos=0, last=0;
   async function block(a,dur){
@@ -117,9 +132,9 @@ async function mkv(){
   }
   while(pos+2<file.size){
     const h=await read(pos,16,1<<23), id=vint(h,0,true), sz=vint(h,id.len), s=pos+id.len+sz.len;
-    if(id.len>8)break;
+    if(id.len>4||sz.len>8){pos=await nextCluster(pos+1);continue}
     if(id.v===0x18538067||id.v===0x1F43B675){pos=s;continue}
-    if(sz.v<0)break;
+    if(sz.v<0||s+sz.v>file.size){pos=await nextCluster(pos+1);continue}
     if([0x1549A966,0x1654AE6B,0xE7,0xA3,0xA0].includes(id.v)){
       if(id.v===0xA3&&!tracks[vint(await read(s,8,1<<23),0).v]){pos=s+sz.v;if(pos-last>2e7){last=pos;progress(pos)}continue}
       const a=await read(s,sz.v,1<<23);
@@ -172,7 +187,7 @@ async function mp4(){
     if(n===1){n=num(h.subarray(8,16));head=16}
     if(!n)n=file.size-p;
     if(str(h.subarray(4,8))==='moov'){moov=(await read(p+head,n-head)).slice();break}
-    if(n<head)break;
+    if(n<head){$('warn').hidden=false;break}
     p+=n;
   }
   if(!moov)throw Error('bad');
@@ -200,6 +215,8 @@ async function mp4(){
       let off=offs[c];
       for(let j=0;j<u(stsc,12+e*12)&&n<u(stsz,8);j++,n++){
         const size=u(stsz,4)||u(stsz,12+n*4), d=(await read(off,size,4096)).slice(); off+=size;
+        const len0=d[0]<<8|d[1];
+        if(d.length<size||(codec!=='wvtt'&&size>=2&&(len0>size-2||(size>2&&d.every(x=>!x))))){$('warn').hidden=false;continue}
         let text='';
         if(codec==='wvtt'){
           for(const [b,v] of boxes(d))if(b==='vttc'){const p=find(v,'payl');if(p)text+=str(p)+'\n'}
@@ -286,7 +303,7 @@ $('theme').onclick=()=>{
 let urls=[];
 $('f').onchange=async e=>{
   file=e.target.files[0]; if(!file)return;
-  buf=new Uint8Array(0); at=0; e.target.disabled=true;
+  buf=new Uint8Array(0); at=0; e.target.disabled=true; $('warn').hidden=true;
   urls.forEach(URL.revokeObjectURL); urls=[]; $('out').textContent='';
   $('bar').hidden=false; $('bar').classList.add('wait'); $('bar').firstElementChild.style.width='0'; $('s').textContent='Reading video…';
   try{
@@ -301,7 +318,7 @@ $('f').onchange=async e=>{
       if(t.cues.length){
         const c=credits(t), chips=document.createElement('div'); chips.className='chips';
         for(const x of [sdh(t),!c?'ক্রেডিট: অজানা':c.length?'ক্রেডিট আছে ('+c.length+')':'ক্রেডিট নেই']){
-          const chip=document.createElement('span'); chip.textContent=x; chips.append(chip);
+          const chip=document.createElement('span'); chip.textContent=x; if(x.startsWith('SDH ✓'))chip.className='red'; chips.append(chip);
         }
         meta.append(chips);
         if(c?.length){const d=document.createElement('div');d.className='cr';d.textContent=c.join('\n');meta.append(d)}
